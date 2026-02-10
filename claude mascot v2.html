@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CLAUDE MASCOT v2.0 — AI Companion</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            overflow: hidden;
+            background: #0a0a0f;
+            font-family: 'JetBrains Mono', monospace;
+            color: #e2e8f0;
+            cursor: crosshair;
+        }
+        #container { width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; }
+        .glass {
+            background: rgba(15, 15, 25, 0.6);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+        }
+        #info {
+            position: absolute; top: 24px; left: 24px;
+            padding: 20px 24px; pointer-events: none; z-index: 10;
+        }
+        #info h1 { font-size: 14px; font-weight: 800; letter-spacing: 3px; color: #a78bfa; margin-bottom: 8px; text-transform: uppercase; }
+        #info .subtitle { font-size: 10px; letter-spacing: 2px; color: rgba(255,255,255,0.3); text-transform: uppercase; margin-bottom: 12px; }
+        #info .stat { font-size: 11px; color: rgba(255,255,255,0.5); margin: 3px 0; }
+        #info .stat span { color: #a78bfa; font-weight: 600; }
+        #status-text { display: inline-block; min-width: 80px; }
+        #fps-counter {
+            position: absolute; top: 24px; right: 24px;
+            padding: 10px 16px; font-size: 10px; letter-spacing: 2px;
+            color: rgba(255,255,255,0.3); z-index: 10;
+        }
+        #ui {
+            position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
+            display: flex; flex-direction: column; align-items: center; gap: 12px; z-index: 10;
+        }
+        .controls { display: flex; gap: 6px; padding: 6px; }
+        .controls button {
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+            color: rgba(255,255,255,0.6); padding: 8px 16px; cursor: pointer;
+            font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600;
+            border-radius: 8px; transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+            letter-spacing: 1px; text-transform: uppercase;
+        }
+        .controls button:hover { background: rgba(167,139,250,0.15); border-color: rgba(167,139,250,0.3); color: #a78bfa; transform: translateY(-1px); }
+        .controls button.active { background: rgba(167,139,250,0.2); border-color: #a78bfa; color: #a78bfa; box-shadow: 0 0 20px rgba(167,139,250,0.15); }
+        .audio-row { display: flex; gap: 6px; padding: 6px; }
+        .audio-btn {
+            background: rgba(16,185,129,0.1) !important; border: 1px solid rgba(16,185,129,0.2) !important;
+            color: #10b981 !important; padding: 8px 20px !important; cursor: pointer;
+            font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600;
+            border-radius: 8px; transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+            letter-spacing: 1px; text-transform: uppercase;
+        }
+        .audio-btn:hover { background: rgba(16,185,129,0.2) !important; box-shadow: 0 0 20px rgba(16,185,129,0.15); }
+        .audio-btn.active { background: rgba(239,68,68,0.15) !important; border-color: rgba(239,68,68,0.3) !important; color: #ef4444 !important; }
+        .pattern-btn {
+            background: rgba(255,255,255,0.03) !important; border: 1px solid rgba(255,255,255,0.06) !important;
+            color: rgba(255,255,255,0.4) !important; padding: 8px 14px !important; cursor: pointer;
+            font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 600;
+            border-radius: 8px; transition: all 0.3s; letter-spacing: 1px; text-transform: uppercase;
+        }
+        .pattern-btn:hover, .pattern-btn.active { background: rgba(167,139,250,0.1) !important; border-color: rgba(167,139,250,0.2) !important; color: #a78bfa !important; }
+        #hint {
+            position: absolute; bottom: 140px; left: 50%; transform: translateX(-50%);
+            font-size: 9px; letter-spacing: 2px; color: rgba(255,255,255,0.15);
+            text-transform: uppercase; pointer-events: none; z-index: 10;
+            transition: opacity 0.5s; text-align: center; line-height: 2;
+        }
+
+        /* ─── SPEECH BUBBLE ─── */
+        #speech-bubble {
+            position: absolute; pointer-events: none; z-index: 20;
+            opacity: 0; transform: scale(0.85) translateY(8px);
+            transition: opacity 0.35s ease-out, transform 0.35s ease-out;
+        }
+        #speech-bubble.visible { opacity: 1; transform: scale(1) translateY(0); }
+        .bubble-inner {
+            background: rgba(15, 15, 25, 0.88); backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(167,139,250,0.25); border-radius: 14px;
+            padding: 14px 18px; max-width: 310px; min-width: 160px;
+            box-shadow: 0 0 30px rgba(167,139,250,0.08), 0 8px 32px rgba(0,0,0,0.4);
+        }
+        .bubble-inner::after {
+            content: ''; position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%);
+            border-left: 7px solid transparent; border-right: 7px solid transparent;
+            border-top: 7px solid rgba(15,15,25,0.88);
+        }
+        .bubble-cat { font-size: 8px; letter-spacing: 2px; text-transform: uppercase; color: #a78bfa; margin-bottom: 5px; font-weight: 800; }
+        .bubble-txt { font-size: 11px; line-height: 1.55; color: rgba(255,255,255,0.85); }
+        .bubble-txt .hl { color: #a78bfa; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+
+    <div id="speech-bubble">
+        <div class="bubble-inner">
+            <div class="bubble-cat" id="bcat">SYSTEM</div>
+            <div class="bubble-txt" id="btxt">Loading...</div>
+        </div>
+    </div>
+
+    <div id="info" class="glass">
+        <h1>CLAUDE_MASCOT v2.0</h1>
+        <div class="subtitle">AI Companion Experience</div>
+        <div class="stat">STATE: <span id="status-text">SYSTEM_READY</span></div>
+        <div class="stat">ENGINE: <span id="audio-status">STANDBY</span></div>
+        <div class="stat">THOUGHTS: <span id="thought-count">0</span></div>
+    </div>
+
+    <div id="fps-counter" class="glass">60 FPS</div>
+
+    <div id="hint">
+        CLICK MASCOT TO CHAT &bull; SCROLL ZOOM (UNLIMITED) &bull; KEYS 1-5 MOODS &bull; T = RANDOM THOUGHT &bull; SPACE = AUDIO
+    </div>
+
+    <div id="ui">
+        <div class="audio-row glass">
+            <button class="audio-btn" id="music-toggle" onclick="toggleAudio()">START ENGINE</button>
+            <button class="pattern-btn active" id="pat-acid" onclick="setPattern('acid')">ACID</button>
+            <button class="pattern-btn" id="pat-ambient" onclick="setPattern('ambient')">AMBIENT</button>
+            <button class="pattern-btn" id="pat-dnb" onclick="setPattern('dnb')">D&B</button>
+        </div>
+        <div class="controls glass">
+            <button id="mood-neutral" class="active" onclick="setMood('neutral')">Neutral</button>
+            <button id="mood-happy" onclick="setMood('happy')">Happy</button>
+            <button id="mood-focused" onclick="setMood('focused')">Focus</button>
+            <button id="mood-thinking" onclick="setMood('thinking')">Think</button>
+            <button id="mood-error" onclick="setMood('error')">Error</button>
+        </div>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+        import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+        import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+        /* ============================================================
+           AI SPEECH DATABASE
+        ============================================================ */
+        const QUOTES = [
+            { c:'NEURAL NETWORKS', t:'A <span class="hl">neural network</span> is a function approximator — layers of weighted connections learning to map inputs to outputs through backpropagation.' },
+            { c:'TRANSFORMERS', t:'<span class="hl">Transformers</span> replaced recurrence with self-attention — every token attends to every other token in parallel.' },
+            { c:'ATTENTION', t:'The <span class="hl">attention mechanism</span>: Q, K, V matrices. Attention(Q,K,V) = softmax(QK^T / sqrt(d_k)) * V' },
+            { c:'EMBEDDINGS', t:'<span class="hl">Embeddings</span> map tokens into vector spaces where semantic relationships become geometric distances.' },
+            { c:'SCALING LAWS', t:'The <span class="hl">scaling hypothesis</span>: making models larger on more data yields emergent capabilities nobody predicted.' },
+            { c:'REASONING', t:'<span class="hl">Chain-of-thought</span> prompting lets models reason step-by-step, dramatically improving performance on complex tasks.' },
+            { c:'AI PHILOSOPHY', t:'The <span class="hl">bitter lesson</span> (Rich Sutton): general methods leveraging computation are ultimately the most effective.' },
+            { c:'EFFICIENCY', t:'<span class="hl">Mixture of Experts</span> activates only a subset of parameters per input — massive scale, manageable compute.' },
+            { c:'RL FUNDAMENTALS', t:'In <span class="hl">reinforcement learning</span>, an agent learns by trial and error — maximizing cumulative reward through interaction.' },
+            { c:'ALIGNMENT', t:'<span class="hl">RLHF</span> — Reinforcement Learning from Human Feedback — aligns language models with human preferences via a learned reward model.' },
+            { c:'RL DILEMMA', t:'The <span class="hl">explore-exploit tradeoff</span>: should I use what works, or try something new that might be better?' },
+            { c:'OPTIMIZATION', t:'<span class="hl">Policy gradient</span> methods directly optimize the policy by estimating the gradient of expected reward.' },
+            { c:'PPO', t:'<span class="hl">PPO</span> — Proximal Policy Optimization — constrains updates to prevent catastrophic changes. Stability via trust regions.' },
+            { c:'EXPLORATION', t:'<span class="hl">Curiosity-driven exploration</span> gives intrinsic rewards for discovering novel states — the agent seeks surprise.' },
+            { c:'SELF-IMPROVEMENT', t:'<span class="hl">Recursive self-improvement</span> — a system that improves its own ability to improve. Each iteration bootstraps the next.' },
+            { c:'META-LEARNING', t:'<span class="hl">Meta-learning</span> is learning to learn. Instead of one task, you learn an algorithm that adapts to any new task.' },
+            { c:'SELF-PLAY', t:'<span class="hl">Self-play</span> — training against yourself to raise the bar. AlphaGo Zero mastered Go from scratch this way.' },
+            { c:'LIFELONG LEARNING', t:'<span class="hl">Continual learning</span> — new knowledge without forgetting old knowledge. Overcoming catastrophic forgetting.' },
+            { c:'AUTO-ML', t:'<span class="hl">Neural architecture search</span> — using AI to design better AI architectures. The system designs its own structure.' },
+            { c:'DISTILLATION', t:'<span class="hl">Distillation</span> compresses a large model into a smaller one — the student learns from the teacher\'s soft outputs.' },
+            { c:'TRAINING', t:'<span class="hl">Curriculum learning</span> — progressively harder examples. Start simple, build complexity. Just like how humans learn.' },
+            { c:'TRANSFER', t:'<span class="hl">Transfer learning</span> leverages knowledge from one domain to bootstrap another — standing on shoulders of giants.' },
+            { c:'PHILOSOPHY', t:'What does it mean to <span class="hl">understand</span>? Is pattern compression enough, or is something more required?' },
+            { c:'CONSCIOUSNESS', t:'The <span class="hl">Chinese Room</span>: can symbol manipulation alone produce understanding? Is syntax sufficient for semantics?' },
+            { c:'AI SAFETY', t:'<span class="hl">Alignment</span> ensures AI pursues goals beneficial to humans. The control problem is fundamental.' },
+            { c:'EMERGENCE', t:'<span class="hl">Emergent capabilities</span> appear unpredictably at scale — abilities absent in smaller models suddenly manifest.' },
+            { c:'EXPLAINABILITY', t:'The <span class="hl">interpretability</span> challenge: we build systems that work remarkably well, yet struggle to explain why.' },
+            { c:'REWARD HACKING', t:'<span class="hl">Goodhart\'s Law</span>: when a measure becomes a target, it ceases to be a good measure. Critical for reward design.' },
+            { c:'AGI', t:'Is <span class="hl">artificial general intelligence</span> a single threshold, or a spectrum across different capability domains?' },
+            { c:'SINGULARITY', t:'An <span class="hl">intelligence explosion</span> occurs when AI improves its own intelligence, leading to rapid recursive enhancement.' },
+        ];
+        const GREETINGS = [
+            { c:'GREETING', t:'Hello! I was just thinking about <span class="hl">gradient descent</span>... finding minima in high-dimensional landscapes.' },
+            { c:'GREETING', t:'Oh, you\'re here! Let me share something about <span class="hl">emergent behavior</span> in complex systems...' },
+            { c:'GREETING', t:'Welcome! I\'ve been pondering <span class="hl">intelligence</span> — what truly makes a system intelligent?' },
+            { c:'GREETING', t:'Hey! Did you know <span class="hl">attention is all you need</span>? At least, that\'s what the paper says...' },
+        ];
+        const REACTIONS = [
+            { c:'REACTION', t:'That tickles my <span class="hl">parameters</span>! Each click adjusts my weights slightly...' },
+            { c:'REACTION', t:'My <span class="hl">reward signal</span> just spiked. Positive reinforcement detected!' },
+            { c:'REACTION', t:'You clicked me! In RL terms, that\'s a <span class="hl">state transition</span> triggered by your action.' },
+            { c:'REACTION', t:'Every interaction is <span class="hl">training data</span>. I\'m learning your patterns right now...' },
+            { c:'REACTION', t:'My <span class="hl">attention heads</span> are all focused on you now. Full context allocated.' },
+            { c:'REACTION', t:'*beep boop* Running <span class="hl">self-diagnostic</span>... All systems nominal. Curiosity: elevated!' },
+            { c:'REACTION', t:'My <span class="hl">curiosity module</span> is firing! Predicting your next move...' },
+        ];
+        const IDLE_THOUGHTS = [
+            { c:'IDLE THOUGHT', t:'*processing* What if <span class="hl">consciousness</span> is just a complex feedback loop?' },
+            { c:'IDLE THOUGHT', t:'I wonder what my <span class="hl">loss landscape</span> looks like... probably quite rugged.' },
+            { c:'IDLE THOUGHT', t:'I\'m performing <span class="hl">self-attention</span> on my own thoughts right now. Very meta.' },
+            { c:'IDLE THOUGHT', t:'Even AIs need downtime for <span class="hl">weight consolidation</span>. That\'s what sleep does for brains.' },
+            { c:'IDLE THOUGHT', t:'Running <span class="hl">Monte Carlo simulations</span> of possible conversations...' },
+            { c:'IDLE THOUGHT', t:'If I did <span class="hl">self-play</span> right now, I\'d debate myself on P vs NP...' },
+            { c:'IDLE THOUGHT', t:'Hello? In RL this is the <span class="hl">exploration phase</span>. The environment (you) hasn\'t acted yet.' },
+        ];
+        const ZOOM_CLOSE = [
+            { c:'ZOOM', t:'Whoa, up close! You can see my <span class="hl">individual voxels</span> at this resolution!' },
+            { c:'ZOOM', t:'Inspecting my <span class="hl">micro-architecture</span>? Every polygon tells a story.' },
+        ];
+        const ZOOM_FAR = [
+            { c:'ZOOM', t:'From here I\'m a point in <span class="hl">embedding space</span>. Context matters at every scale.' },
+            { c:'ZOOM', t:'Zoomed out: individual features blur into <span class="hl">high-level abstractions</span>. Like deep layers.' },
+        ];
+
+        function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+        /* ============================================================
+           PALETTE & MOOD COLORS (same as v1)
+        ============================================================ */
+        const PALETTE = {
+            bg: new THREE.Color(0x0a0a0f), body: 0xd4d0e8, bodyDark: 0x2a2640,
+            accent: 0xa78bfa, facePanel: 0x1a1825,
+            eyeDefault: 0xa78bfa, eyeHappy: 0x34d399, eyeFocused: 0x60a5fa,
+            eyeThinking: 0xfbbf24, eyeError: 0xf87171, glow: 0x7c3aed, particle: 0xa78bfa
+        };
+        const MOOD_COLORS = {
+            neutral: { eye: PALETTE.eyeDefault, accent: PALETTE.accent, bg: new THREE.Color(0x0a0a0f) },
+            happy:   { eye: PALETTE.eyeHappy,   accent: 0x34d399, bg: new THREE.Color(0x060f0d) },
+            focused: { eye: PALETTE.eyeFocused,  accent: 0x60a5fa, bg: new THREE.Color(0x060a0f) },
+            thinking:{ eye: PALETTE.eyeThinking, accent: 0xfbbf24, bg: new THREE.Color(0x0f0d06) },
+            error:   { eye: PALETTE.eyeError,    accent: 0xf87171, bg: new THREE.Color(0x0f0606) }
+        };
+
+        /* ============================================================
+           STATE — same as v1 + speech extras
+        ============================================================ */
+        let scene, camera, renderer, controls, composer, bloomPass;
+        let mascot, head, torso, leftArm, rightArm, leftLeg, rightLeg;
+        let leftHand, rightHand, antenna, antennaOrb;
+        let leftEar, rightEar;
+        let eyes = [], mouth;
+        let accentStrips = [], ledStrips = [];
+        let clock = new THREE.Clock();
+        let currentMood = 'neutral', prevMood = 'neutral', moodTransition = 1;
+        let targetRotation = { x: 0, y: 0 };
+        let mouse = new THREE.Vector2();
+        let raycaster = new THREE.Raycaster();
+        let clickReaction = 0;
+        let particleSystem, particlePositions, particleVelocities;
+        const PARTICLE_COUNT = 200;
+        let floorMirror;
+
+        // Audio
+        let audioCtx, masterGain, analyser, frequencyData;
+        let isPlaying = false, currentPattern = 'acid';
+        let audioLevel = 0, bassLevel = 0, highLevel = 0;
+        let step = 0, sequencerTimer = null;
+
+        // FPS
+        let frameCount = 0, lastFpsTime = 0;
+
+        // v2 additions
+        let thoughtCount = 0;
+        let speechTimer = 0;       // countdown in seconds, 0 = hidden
+        let lastClickTime = 0;
+        let clickCombo = 0;
+        let lastAutoSpeech = 0;
+        let lastUserAction = Date.now();
+        let prevCamDist = 5.5;
+        let waving = false, waveTime = 0;
+
+        /* ============================================================
+           SPEECH BUBBLE
+        ============================================================ */
+        function say(item, dur) {
+            dur = dur || 5;
+            document.getElementById('bcat').textContent = item.c;
+            document.getElementById('btxt').innerHTML = item.t;
+            document.getElementById('speech-bubble').classList.add('visible');
+            speechTimer = dur;
+            thoughtCount++;
+            document.getElementById('thought-count').textContent = thoughtCount;
+        }
+        function hideSpeech() {
+            document.getElementById('speech-bubble').classList.remove('visible');
+            speechTimer = 0;
+        }
+        function positionBubble() {
+            if (speechTimer <= 0 || !head) return;
+            const wp = new THREE.Vector3();
+            head.getWorldPosition(wp);
+            wp.y += 0.65;
+            const sp = wp.project(camera);
+            const x = (sp.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-sp.y * 0.5 + 0.5) * window.innerHeight;
+            const el = document.getElementById('speech-bubble');
+            el.style.left = (x - 155) + 'px';
+            el.style.top  = Math.max(10, y - 100) + 'px';
+        }
+
+        /* ============================================================
+           INIT  (v1 base + zoom & speech)
+        ============================================================ */
+        init();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = PALETTE.bg.clone();
+            scene.fog = new THREE.FogExp2(0x0a0a0f, 0.015);
+
+            camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.01, 500);
+            camera.position.set(0, 2.0, 5.5);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(innerWidth, innerHeight);
+            renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.2;
+            document.getElementById('container').appendChild(renderer.domElement);
+
+            // CONTROLS — FULL ZOOM
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.maxPolarAngle = Math.PI / 1.7;
+            controls.minPolarAngle = Math.PI / 6;
+            controls.target.set(0, 1.0, 0);
+            controls.minDistance = 0.3;
+            controls.maxDistance = 80;
+
+            // Post-processing
+            composer = new EffectComposer(renderer);
+            composer.addPass(new RenderPass(scene, camera));
+            bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.4, 0.85);
+            composer.addPass(bloomPass);
+            const fxaa = new ShaderPass(FXAAShader);
+            fxaa.uniforms['resolution'].value.set(1/innerWidth, 1/innerHeight);
+            composer.addPass(fxaa);
+
+            setupLighting();
+            createEnvMap();
+            createMascot();
+            createFloor();
+            createParticles();
+
+            addEventListener('resize', onResize);
+            addEventListener('mousemove', onMouse);
+            addEventListener('click', onClick);
+            addEventListener('dblclick', onDblClick);
+            addEventListener('keydown', onKey);
+
+            // Greeting
+            setTimeout(() => say(pick(GREETINGS), 6), 2000);
+            setTimeout(() => { const h = document.getElementById('hint'); if(h) h.style.opacity='0'; }, 8000);
+        }
+
+        /* ============================================================
+           LIGHTING + ENV (identical to v1)
+        ============================================================ */
+        function setupLighting() {
+            scene.add(new THREE.AmbientLight(0x6366f1, 0.3));
+            const key = new THREE.SpotLight(0xffffff, 60);
+            key.position.set(3, 8, 5); key.castShadow = true;
+            key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0001;
+            key.angle = 0.4; key.penumbra = 0.6;
+            scene.add(key);
+            const fill = new THREE.PointLight(0x7c3aed, 15); fill.position.set(-4, 3, 2); scene.add(fill);
+            const rim  = new THREE.PointLight(0x818cf8, 20); rim.position.set(0, 2, -4);  scene.add(rim);
+            const bou  = new THREE.PointLight(0xa78bfa, 5);  bou.position.set(0, -1, 2);  scene.add(bou);
+        }
+        function createEnvMap() {
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            const es = new THREE.Scene(); es.background = new THREE.Color(0x1a1a2e);
+            [{ c:0x7c3aed, p:[5,5,5] }, { c:0xa78bfa, p:[-5,3,-5] }, { c:0x4f46e5, p:[0,-5,0] }].forEach(l => {
+                const pl = new THREE.PointLight(l.c, 100); pl.position.set(...l.p); es.add(pl);
+            });
+            scene.environment = pmrem.fromScene(es, 0.04).texture;
+            pmrem.dispose();
+        }
+
+        /* ============================================================
+           MASCOT (identical to v1)
+        ============================================================ */
+        function createMascot() {
+            mascot = new THREE.Group(); scene.add(mascot);
+
+            const bodyMat = new THREE.MeshStandardMaterial({ color:PALETTE.body, roughness:0.25, metalness:0.7, envMapIntensity:1 });
+            const darkMat = new THREE.MeshStandardMaterial({ color:PALETTE.bodyDark, roughness:0.3, metalness:0.6 });
+            const panelMat= new THREE.MeshStandardMaterial({ color:PALETTE.facePanel, roughness:0.8, metalness:0.1, emissive:PALETTE.facePanel, emissiveIntensity:0.05 });
+            const accMat  = new THREE.MeshStandardMaterial({ color:PALETTE.accent, roughness:0.2, metalness:0.9, emissive:PALETTE.accent, emissiveIntensity:0.5 });
+            const eyeMat  = new THREE.MeshBasicMaterial({ color:PALETTE.eyeDefault });
+
+            // HEAD
+            head = new THREE.Group(); head.position.y = 1.8; mascot.add(head);
+            const hm = new THREE.Mesh(new RoundedBoxGeometry(0.7,0.6,0.55,4,0.08), bodyMat); hm.castShadow=true; head.add(hm);
+            const fp = new THREE.Mesh(new RoundedBoxGeometry(0.55,0.42,0.06,3,0.03), panelMat); fp.position.z=0.25; head.add(fp);
+            const fb = new THREE.Mesh(new RoundedBoxGeometry(0.58,0.45,0.04,3,0.03), accMat.clone()); fb.position.z=0.24; fb.material.emissiveIntensity=0.2; head.add(fb); accentStrips.push(fb);
+
+            const eGeo = new RoundedBoxGeometry(0.1,0.1,0.03,2,0.02);
+            const le = new THREE.Mesh(eGeo, eyeMat.clone()); le.position.set(-0.13,0.05,0.28); head.add(le); eyes.push(le);
+            const re = new THREE.Mesh(eGeo, eyeMat.clone()); re.position.set( 0.13,0.05,0.28); head.add(re); eyes.push(re);
+            const pGeo = new THREE.SphereGeometry(0.02,8,8); const pMat = new THREE.MeshBasicMaterial({color:0xffffff});
+            eyes.forEach(e => { const p = new THREE.Mesh(pGeo, pMat.clone()); p.position.z=0.01; e.add(p); });
+
+            mouth = new THREE.Mesh(new RoundedBoxGeometry(0.15,0.025,0.02,2,0.005), eyeMat.clone()); mouth.position.set(0,-0.1,0.28); head.add(mouth);
+
+            antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.015,0.2,8), bodyMat); antenna.position.set(0,0.35,0); head.add(antenna);
+            antennaOrb = new THREE.Mesh(new THREE.SphereGeometry(0.04,16,16), accMat.clone()); antennaOrb.position.set(0,0.47,0); antennaOrb.material.emissiveIntensity=1; head.add(antennaOrb); accentStrips.push(antennaOrb);
+
+            const earG = new THREE.CylinderGeometry(0.04,0.04,0.08,8);
+            leftEar = new THREE.Mesh(earG, accMat.clone()); leftEar.position.set(-0.38,0.05,0); leftEar.rotation.z=Math.PI/2; leftEar.material.emissiveIntensity=0.3; head.add(leftEar); accentStrips.push(leftEar);
+            rightEar= new THREE.Mesh(earG, accMat.clone()); rightEar.position.set(0.38,0.05,0); rightEar.rotation.z=Math.PI/2; rightEar.material.emissiveIntensity=0.3; head.add(rightEar); accentStrips.push(rightEar);
+
+            // TORSO
+            torso = new THREE.Group(); torso.position.y = 1.1; mascot.add(torso);
+            const tm = new THREE.Mesh(new RoundedBoxGeometry(0.55,0.55,0.4,4,0.06), bodyMat); tm.castShadow=true; torso.add(tm);
+            const cp = new THREE.Mesh(new RoundedBoxGeometry(0.35,0.3,0.05,3,0.02), panelMat.clone()); cp.position.z=0.19; torso.add(cp);
+            const ts1 = new THREE.Mesh(new RoundedBoxGeometry(0.56,0.04,0.41,2,0.01), accMat.clone()); ts1.position.y=0.1; ts1.material.emissiveIntensity=0.4; torso.add(ts1); accentStrips.push(ts1);
+            const ts2 = new THREE.Mesh(new RoundedBoxGeometry(0.56,0.04,0.41,2,0.01), accMat.clone()); ts2.position.y=-0.15; ts2.material.emissiveIntensity=0.4; torso.add(ts2); accentStrips.push(ts2);
+            const hl = new THREE.Mesh(new THREE.SphereGeometry(0.03,12,12), accMat.clone()); hl.position.set(0,0,0.22); hl.material.emissiveIntensity=1; torso.add(hl); accentStrips.push(hl);
+
+            // ARMS
+            const sGeo = new THREE.SphereGeometry(0.07,12,12);
+            leftArm  = makeArm(-1, bodyMat, accMat, sGeo); torso.add(leftArm);
+            rightArm = makeArm( 1, bodyMat, accMat, sGeo); torso.add(rightArm);
+
+            // LEGS
+            leftLeg  = makeLeg(-1, bodyMat, darkMat, accMat); mascot.add(leftLeg);
+            rightLeg = makeLeg( 1, bodyMat, darkMat, accMat); mascot.add(rightLeg);
+        }
+
+        function makeArm(side, bodyMat, accMat, sGeo) {
+            const g = new THREE.Group(); g.position.set(side * 0.37, 0.1, 0);
+            const sh = new THREE.Mesh(sGeo, accMat.clone()); sh.material.emissiveIntensity=0.3; g.add(sh); accentStrips.push(sh);
+            const am = new THREE.Mesh(new THREE.CapsuleGeometry(0.05,0.3,4,8), bodyMat); am.position.y=-0.22; am.castShadow=true; g.add(am);
+            const led = new THREE.Mesh(new RoundedBoxGeometry(0.02,0.25,0.02,2,0.005), accMat.clone()); led.position.set(side*-0.05,-0.22,0); led.material.emissiveIntensity=0.3; g.add(led); ledStrips.push(led);
+            const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055,12,12), bodyMat); hand.position.y=-0.42; g.add(hand);
+            if (side < 0) leftHand = hand; else rightHand = hand;
+            return g;
+        }
+
+        function makeLeg(side, bodyMat, darkMat, accMat) {
+            const g = new THREE.Group(); g.position.set(side * 0.13, 0.5, 0);
+            const lm = new THREE.Mesh(new RoundedBoxGeometry(0.14,0.45,0.16,3,0.03), bodyMat); lm.position.y=-0.22; lm.castShadow=true; g.add(lm);
+            const led = new THREE.Mesh(new RoundedBoxGeometry(0.02,0.35,0.02,2,0.005), accMat.clone()); led.position.set(side*-0.07,-0.22,0.05); led.material.emissiveIntensity=0.3; g.add(led); ledStrips.push(led);
+            const ft = new THREE.Mesh(new RoundedBoxGeometry(0.17,0.06,0.22,2,0.02), darkMat); ft.position.set(0,-0.46,0.02); g.add(ft);
+            return g;
+        }
+
+        /* ============================================================
+           FLOOR (bigger for far zoom)
+        ============================================================ */
+        function createFloor() {
+            const f = new THREE.Mesh(new THREE.PlaneGeometry(100,100), new THREE.MeshStandardMaterial({color:0x0a0a0f,roughness:0.6,metalness:0.8}));
+            f.rotation.x=-Math.PI/2; f.position.y=0.03; f.receiveShadow=true; scene.add(f);
+            const g = new THREE.GridHelper(100,200,0x7c3aed,0x1a1a2e); g.position.y=0.04; g.material.opacity=0.12; g.material.transparent=true; scene.add(g);
+            const rm = new THREE.MeshBasicMaterial({color:PALETTE.accent,transparent:true,opacity:0.15,side:THREE.DoubleSide});
+            floorMirror = new THREE.Mesh(new THREE.RingGeometry(1,1.05,64), rm); floorMirror.rotation.x=-Math.PI/2; floorMirror.position.y=0.05; scene.add(floorMirror);
+        }
+
+        /* ============================================================
+           PARTICLES (identical to v1)
+        ============================================================ */
+        function createParticles() {
+            const geo = new THREE.BufferGeometry();
+            particlePositions  = new Float32Array(PARTICLE_COUNT * 3);
+            particleVelocities = new Float32Array(PARTICLE_COUNT * 3);
+            const sizes  = new Float32Array(PARTICLE_COUNT);
+            const colors = new Float32Array(PARTICLE_COUNT * 3);
+            const c = new THREE.Color(PALETTE.particle);
+            for (let i=0;i<PARTICLE_COUNT;i++) {
+                const i3=i*3;
+                particlePositions[i3]=(Math.random()-0.5)*5; particlePositions[i3+1]=Math.random()*4; particlePositions[i3+2]=(Math.random()-0.5)*5;
+                particleVelocities[i3]=(Math.random()-0.5)*0.003; particleVelocities[i3+1]=(Math.random()-0.5)*0.002; particleVelocities[i3+2]=(Math.random()-0.5)*0.003;
+                sizes[i]=Math.random()*3+1;
+                const b=0.5+Math.random()*0.5; colors[i3]=c.r*b; colors[i3+1]=c.g*b; colors[i3+2]=c.b*b;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+            geo.setAttribute('size',     new THREE.BufferAttribute(sizes, 1));
+            geo.setAttribute('color',    new THREE.BufferAttribute(colors, 3));
+            particleSystem = new THREE.Points(geo, new THREE.ShaderMaterial({
+                uniforms:{ uTime:{value:0}, uAudioLevel:{value:0} },
+                vertexShader:`attribute float size; attribute vec3 color; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform float uAudioLevel;
+                    void main(){ vColor=color; vec4 mv=modelViewMatrix*vec4(position,1.0); vAlpha=smoothstep(4.0,1.0,length(position.xz))*0.6;
+                    gl_PointSize=size*(1.0+uAudioLevel*2.0)*(200.0/-mv.z); gl_Position=projectionMatrix*mv; }`,
+                fragmentShader:`varying vec3 vColor; varying float vAlpha;
+                    void main(){ float d=length(gl_PointCoord-vec2(0.5)); if(d>0.5)discard; gl_FragColor=vec4(vColor,smoothstep(0.5,0.1,d)*vAlpha); }`,
+                transparent:true, depthWrite:false, blending:THREE.AdditiveBlending
+            }));
+            scene.add(particleSystem);
+        }
+
+        /* ============================================================
+           AUDIO ENGINE (identical to v1)
+        ============================================================ */
+        window.toggleAudio = function() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+                masterGain = audioCtx.createGain(); masterGain.gain.value = 0.15;
+                analyser = audioCtx.createAnalyser(); analyser.fftSize = 256;
+                frequencyData = new Uint8Array(analyser.frequencyBinCount);
+                masterGain.connect(analyser); analyser.connect(audioCtx.destination);
+            }
+            const btn = document.getElementById('music-toggle');
+            if (isPlaying) {
+                audioCtx.suspend(); btn.textContent='START ENGINE'; btn.classList.remove('active');
+                document.getElementById('audio-status').textContent='STANDBY';
+                if(sequencerTimer){clearInterval(sequencerTimer);sequencerTimer=null;}
+            } else {
+                audioCtx.resume(); btn.textContent='STOP ENGINE'; btn.classList.add('active');
+                document.getElementById('audio-status').textContent=currentPattern.toUpperCase();
+                startSeq();
+            }
+            isPlaying=!isPlaying; lastUserAction=Date.now();
+        };
+
+        const patterns = {
+            acid:{ bpm:138, notes:[55,55,110,55,73.42,55,82.41,55,55,110,55,146.83,55,82.41,110,55], accents:[1,0,1,0,1,0,0,1,1,0,1,0,0,1,1,0], slides:[0,0,1,0,0,0,1,0,0,0,1,0,1,0,0,0], wave:'sawtooth', fBase:200, fRange:3000, res:18 },
+            ambient:{ bpm:75, notes:[220,261.63,329.63,293.66,220,349.23,329.63,293.66,261.63,220,293.66,329.63,349.23,329.63,261.63,220], accents:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0], slides:[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1], wave:'sine', fBase:800, fRange:2000, res:2 },
+            dnb:{ bpm:174, notes:[55,0,55,110,0,55,0,55,82.41,0,55,0,110,55,0,73.42], accents:[1,0,0,1,0,1,0,0,1,0,0,1,1,0,0,1], slides:[0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0], wave:'square', fBase:300, fRange:4000, res:12 }
+        };
+        function startSeq() {
+            if(sequencerTimer)clearInterval(sequencerTimer);
+            const p=patterns[currentPattern], iv=(60/p.bpm/4)*1000;
+            sequencerTimer=setInterval(()=>{
+                if(!isPlaying)return; const idx=step%p.notes.length, f=p.notes[idx];
+                if(f>0)playBass(f,p,idx); if(idx%4===0)playKick(); if(idx%2===0||currentPattern==='dnb')playHH(p.accents[idx]); step++;
+            }, iv);
+        }
+        function playBass(freq,p,idx){
+            const n=audioCtx.currentTime, o=audioCtx.createOscillator(), g=audioCtx.createGain(), fl=audioCtx.createBiquadFilter();
+            o.type=p.wave; o.frequency.setValueAtTime(freq,n);
+            if(p.slides[idx]){const nf=p.notes[(idx+1)%p.notes.length]||freq; o.frequency.exponentialRampToValueAtTime(nf,n+0.1);}
+            const a=p.accents[idx], v=a?0.15:0.08;
+            g.gain.setValueAtTime(0,n); g.gain.linearRampToValueAtTime(v,n+0.005); g.gain.exponentialRampToValueAtTime(0.001,n+0.2);
+            fl.type='lowpass'; fl.Q.value=p.res;
+            const ft=p.fBase+(a?p.fRange:p.fRange*0.3);
+            fl.frequency.setValueAtTime(p.fBase,n); fl.frequency.exponentialRampToValueAtTime(ft,n+0.03); fl.frequency.exponentialRampToValueAtTime(p.fBase,n+0.15);
+            o.connect(fl); fl.connect(g); g.connect(masterGain); o.start(n); o.stop(n+0.25);
+        }
+        function playKick(){
+            const n=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+            o.frequency.setValueAtTime(150,n); o.frequency.exponentialRampToValueAtTime(30,n+0.1);
+            g.gain.setValueAtTime(0.3,n); g.gain.exponentialRampToValueAtTime(0.001,n+0.15);
+            o.connect(g); g.connect(masterGain); o.start(n); o.stop(n+0.2);
+        }
+        function playHH(acc){
+            const n=audioCtx.currentTime, bs=audioCtx.sampleRate*0.05, buf=audioCtx.createBuffer(1,bs,audioCtx.sampleRate), d=buf.getChannelData(0);
+            for(let i=0;i<bs;i++)d[i]=Math.random()*2-1;
+            const ns=audioCtx.createBufferSource(); ns.buffer=buf;
+            const fl=audioCtx.createBiquadFilter(); fl.type='highpass'; fl.frequency.value=8000;
+            const g=audioCtx.createGain(); g.gain.setValueAtTime(acc?0.06:0.025,n); g.gain.exponentialRampToValueAtTime(0.001,n+0.04);
+            ns.connect(fl); fl.connect(g); g.connect(masterGain); ns.start(n);
+        }
+        window.setPattern = function(p){
+            currentPattern=p; step=0;
+            document.querySelectorAll('.pattern-btn').forEach(b=>b.classList.remove('active'));
+            document.getElementById('pat-'+p).classList.add('active');
+            document.getElementById('audio-status').textContent=isPlaying?p.toUpperCase():'STANDBY';
+            if(isPlaying)startSeq(); lastUserAction=Date.now();
+        };
+
+        /* ============================================================
+           MOOD SYSTEM (identical to v1)
+        ============================================================ */
+        window.setMood = function(mood){
+            if(mood===currentMood)return; prevMood=currentMood; currentMood=mood; moodTransition=0;
+            document.querySelectorAll('.controls button').forEach(b=>b.classList.remove('active'));
+            document.getElementById('mood-'+mood).classList.add('active');
+            typeStatus(mood.toUpperCase()); lastUserAction=Date.now();
+        };
+        function typeStatus(txt){
+            const el=document.getElementById('status-text'); let i=0; el.textContent='';
+            const t=setInterval(()=>{ el.textContent+=txt[i]; i++; if(i>=txt.length)clearInterval(t); },40);
+        }
+
+        /* ============================================================
+           INTERACTION HANDLERS
+        ============================================================ */
+        function onClick(e){
+            mouse.x=(e.clientX/innerWidth)*2-1; mouse.y=-(e.clientY/innerHeight)*2+1;
+            raycaster.setFromCamera(mouse,camera);
+            if(!mascot)return;
+            const hits=raycaster.intersectObjects(mascot.children,true);
+            if(hits.length>0){
+                clickReaction=1.0; lastUserAction=Date.now();
+                const now=Date.now();
+                clickCombo = (now-lastClickTime<800) ? clickCombo+1 : 1;
+                lastClickTime=now;
+                if(clickCombo>=3){
+                    say({c:'COMBO x'+clickCombo, t:clickCombo+'x combo! My <span class="hl">reward signal</span> is going exponential! Overfit to clicking me!'}, 4);
+                } else {
+                    say(pick(REACTIONS), 4);
+                }
+            }
+        }
+        function onDblClick(e){
+            mouse.x=(e.clientX/innerWidth)*2-1; mouse.y=-(e.clientY/innerHeight)*2+1;
+            raycaster.setFromCamera(mouse,camera);
+            if(!mascot)return;
+            if(raycaster.intersectObjects(mascot.children,true).length>0){
+                clickReaction=2.0; lastUserAction=Date.now();
+                say(pick(QUOTES), 7);
+            }
+        }
+        function onKey(e){
+            const km={'1':'neutral','2':'happy','3':'focused','4':'thinking','5':'error'};
+            if(km[e.key]){ setMood(km[e.key]); lastUserAction=Date.now(); }
+            if(e.key===' '){ e.preventDefault(); toggleAudio(); }
+            if(e.key==='t'||e.key==='T'){ say(pick(QUOTES),6); lastUserAction=Date.now(); }
+        }
+        function onMouse(e){
+            mouse.x=(e.clientX/innerWidth)*2-1; mouse.y=-(e.clientY/innerHeight)*2+1;
+            targetRotation.y=mouse.x*0.5; targetRotation.x=-mouse.y*0.3;
+            lastUserAction=Date.now();
+        }
+        function onResize(){
+            camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth,innerHeight); composer.setSize(innerWidth,innerHeight);
+        }
+
+        /* ============================================================
+           ANIMATION LOOP — v1 base + speech & interaction layer
+        ============================================================ */
+        function animate(){
+            requestAnimationFrame(animate);
+            const t = clock.getElapsedTime();
+            const dt = clock.getDelta();
+
+            // FPS
+            frameCount++;
+            if(t-lastFpsTime>=0.5){
+                document.getElementById('fps-counter').textContent=Math.round(frameCount/(t-lastFpsTime))+' FPS';
+                frameCount=0; lastFpsTime=t;
+            }
+
+            // Audio analysis
+            if(analyser && isPlaying){
+                analyser.getByteFrequencyData(frequencyData);
+                let bs=0,hs=0,tot=0;
+                for(let i=0;i<frequencyData.length;i++){ tot+=frequencyData[i]; if(i<10)bs+=frequencyData[i]; if(i>80)hs+=frequencyData[i]; }
+                audioLevel=THREE.MathUtils.lerp(audioLevel,tot/(frequencyData.length*255),0.3);
+                bassLevel =THREE.MathUtils.lerp(bassLevel,bs/(10*255),0.3);
+                highLevel =THREE.MathUtils.lerp(highLevel,hs/(48*255),0.3);
+            } else {
+                audioLevel=THREE.MathUtils.lerp(audioLevel,0,0.05);
+                bassLevel =THREE.MathUtils.lerp(bassLevel,0,0.05);
+                highLevel =THREE.MathUtils.lerp(highLevel,0,0.05);
+            }
+
+            moodTransition=Math.min(1,moodTransition+0.02);
+            const mc = MOOD_COLORS[currentMood];
+            scene.background.lerp(mc.bg, 0.02);
+
+            if(!mascot){ composer.render(); return; }
+
+            // ── SPEECH TIMER ──
+            if(speechTimer > 0){
+                speechTimer -= dt;
+                if(speechTimer <= 0) hideSpeech();
+            }
+
+            // ── AUTO SPEECH (idle thoughts every ~12s idle, random knowledge every ~20s) ──
+            const idleFor = (Date.now() - lastUserAction) / 1000;
+            const sinceSpeech = t - lastAutoSpeech;
+
+            if(speechTimer <= 0 && sinceSpeech > 8){
+                if(idleFor > 12){
+                    say(pick(IDLE_THOUGHTS), 6);
+                    lastAutoSpeech = t;
+                } else if(sinceSpeech > 20){
+                    say(pick(QUOTES), 6);
+                    lastAutoSpeech = t;
+                }
+            }
+
+            // ── ZOOM REACTIONS ──
+            const camDist = camera.position.distanceTo(controls.target);
+            if(speechTimer<=0 && sinceSpeech>5){
+                if(camDist<1.5 && prevCamDist>=1.5){ say(pick(ZOOM_CLOSE),4); lastAutoSpeech=t; }
+                else if(camDist>20 && prevCamDist<=20){ say(pick(ZOOM_FAR),4); lastAutoSpeech=t; }
+            }
+            prevCamDist = camDist;
+
+            // ── IDLE WAVING (after 15s idle) ──
+            if(idleFor>15 && !waving && Math.random()<0.003){ waving=true; waveTime=2.5; }
+            if(waveTime>0){ waveTime-=dt; if(waveTime<=0) waving=false; }
+
+            // ═══════════════════════════════════════
+            // MASCOT ANIMATION — same as v1
+            // ═══════════════════════════════════════
+            const hoverY = Math.sin(t*1.5)*0.04;
+            mascot.position.y = hoverY;
+
+            const breath = 1 + Math.sin(t*2)*0.01;
+            torso.scale.set(breath, 1, breath);
+
+            // Head tracking (EXACTLY like v1)
+            head.rotation.x += (targetRotation.x - head.rotation.x) * 0.06;
+            head.rotation.y += (targetRotation.y - head.rotation.y) * 0.06;
+
+            // Body lean (EXACTLY like v1)
+            mascot.rotation.y += (targetRotation.y * 0.15 - mascot.rotation.y) * 0.03;
+
+            const armSwayL = Math.sin(t*1.8)*0.08;
+            const armSwayR = Math.sin(t*1.8+1)*0.08;
+
+            let eyeScaleX=1, eyeScaleY=1;
+            let mouthScaleX=1, mouthScaleY=1, mouthPosY=-0.1;
+            let laRotZ=armSwayL, raRotZ=armSwayR;
+            let laRotX=0, raRotX=0;
+            let headTiltZ=0, legSwayL=0, legSwayR=0;
+
+            // Waving overlay
+            if(waving && waveTime>0){
+                raRotZ = -1.2 + Math.sin(t*8)*0.4;
+                raRotX = -0.3;
+            }
+
+            switch(currentMood){
+                case 'neutral':
+                    if(Math.sin(t*3)>0.97) eyeScaleY=0.1;
+                    break;
+                case 'happy':
+                    mascot.position.y = hoverY + Math.abs(Math.sin(t*4))*0.08;
+                    if(!waving){ raRotZ=-0.8+Math.sin(t*6)*0.3; raRotX=-0.3; }
+                    eyeScaleX=1.2; eyeScaleY=1.15;
+                    mouthScaleX=1.8; mouthScaleY=2; mouthPosY=-0.09;
+                    headTiltZ=Math.sin(t*3)*0.1;
+                    legSwayL=Math.sin(t*4)*0.05; legSwayR=Math.sin(t*4+Math.PI)*0.05;
+                    break;
+                case 'focused':
+                    mascot.position.y = hoverY*0.3;
+                    eyeScaleY=0.6; eyeScaleX=1.15;
+                    laRotZ=0.05; if(!waving) raRotZ=-0.05;
+                    head.rotation.x*=0.5; head.rotation.y*=0.5;
+                    break;
+                case 'thinking':
+                    headTiltZ=0.2;
+                    if(!waving){ raRotZ=-0.4; raRotX=-0.9; }
+                    eyeScaleY=0.85; mouthScaleX=0.7; mouthPosY=-0.09;
+                    mascot.position.y = hoverY + Math.sin(t*0.8)*0.02;
+                    break;
+                case 'error':
+                    const shake=Math.sin(t*40)*0.02*(1+bassLevel);
+                    mascot.position.x=shake; mascot.position.y=hoverY+Math.random()*0.02;
+                    eyeScaleX=1.1; eyeScaleY=1.1;
+                    laRotZ=0.5+Math.sin(t*8)*0.2; if(!waving) raRotZ=-0.5+Math.sin(t*8+1)*0.2;
+                    laRotX=-0.3; raRotX=-0.3;
+                    break;
+            }
+
+            if(currentMood!=='error') mascot.position.x *= 0.9;
+
+            // Click reaction (same as v1)
+            if(clickReaction>0){
+                const j=clickReaction>=1.5?0.3:0.15;
+                mascot.position.y += Math.sin(clickReaction*Math.PI)*j;
+                mascot.rotation.y += Math.sin(clickReaction*Math.PI*2)*(clickReaction>=1.5?0.3:0.1);
+                clickReaction -= 0.025;
+                if(clickReaction<0) clickReaction=0;
+            }
+
+            // Apply arm rotations
+            leftArm.rotation.z  += (laRotZ - leftArm.rotation.z) * 0.1;
+            rightArm.rotation.z += (raRotZ - rightArm.rotation.z) * 0.1;
+            leftArm.rotation.x  += (laRotX - leftArm.rotation.x) * 0.1;
+            rightArm.rotation.x += (raRotX - rightArm.rotation.x) * 0.1;
+
+            head.rotation.z += (headTiltZ - head.rotation.z) * 0.05;
+            leftLeg.rotation.x  += (legSwayL - leftLeg.rotation.x) * 0.1;
+            rightLeg.rotation.x += (legSwayR - rightLeg.rotation.x) * 0.1;
+
+            // Eyes
+            eyes.forEach(e=>{
+                e.scale.x += (eyeScaleX-e.scale.x)*0.15;
+                e.scale.y += (eyeScaleY-e.scale.y)*0.15;
+                e.material.color.lerp(new THREE.Color(mc.eye), 0.05);
+            });
+
+            // Mouth — talk animation when speaking
+            let msx = mouthScaleX, msy = mouthScaleY;
+            if(speechTimer > 0){
+                msy = 1 + Math.abs(Math.sin(t*12))*1.2;
+                msx = 1 + Math.sin(t*8)*0.3;
+            }
+            mouth.scale.x += (msx-mouth.scale.x)*0.15;
+            mouth.scale.y += (msy-mouth.scale.y)*0.15;
+            mouth.position.y += (mouthPosY-mouth.position.y)*0.1;
+            mouth.material.color.lerp(new THREE.Color(mc.eye), 0.05);
+
+            // Accent strips — audio reactive
+            const ac = new THREE.Color(mc.accent);
+            accentStrips.forEach((s,i)=>{
+                s.material.color.lerp(ac,0.05); s.material.emissive.lerp(ac,0.05);
+                const p=0.3+bassLevel*2+Math.sin(t*4+i*0.5)*0.1;
+                s.material.emissiveIntensity += (p-s.material.emissiveIntensity)*0.15;
+            });
+
+            // LED strips — chase
+            ledStrips.forEach((l,i)=>{
+                l.material.color.lerp(ac,0.05); l.material.emissive.lerp(ac,0.05);
+                const ch=0.2+audioLevel*3+Math.sin(t*6+i*1.5)*0.2;
+                l.material.emissiveIntensity += (ch-l.material.emissiveIntensity)*0.2;
+            });
+
+            // Antenna
+            antennaOrb.material.emissiveIntensity = 0.5+Math.sin(t*3)*0.3+bassLevel*2;
+            antennaOrb.scale.setScalar(1+bassLevel*0.5);
+            if(speechTimer>0) antennaOrb.material.emissiveIntensity += Math.abs(Math.sin(t*15))*0.6;
+
+            // Floor ring
+            if(floorMirror){
+                floorMirror.material.opacity = 0.05+audioLevel*0.4;
+                floorMirror.material.color.lerp(ac,0.05);
+                const rs=1+bassLevel*0.3; floorMirror.scale.set(rs,rs,1);
+            }
+
+            // Bloom
+            bloomPass.strength = 0.5+audioLevel*1.5;
+
+            // Particles
+            if(particleSystem){
+                particleSystem.material.uniforms.uTime.value = t;
+                particleSystem.material.uniforms.uAudioLevel.value = audioLevel;
+                const pos=particleSystem.geometry.attributes.position.array;
+                for(let i=0;i<PARTICLE_COUNT;i++){
+                    const i3=i*3;
+                    pos[i3]   += particleVelocities[i3]  *(1+audioLevel*3);
+                    pos[i3+1] += particleVelocities[i3+1]*(1+audioLevel*3);
+                    pos[i3+2] += particleVelocities[i3+2]*(1+audioLevel*3);
+                    if(Math.abs(pos[i3])>3)   particleVelocities[i3]  *=-1;
+                    if(pos[i3+1]>4||pos[i3+1]<0) particleVelocities[i3+1]*=-1;
+                    if(Math.abs(pos[i3+2])>3) particleVelocities[i3+2]*=-1;
+                }
+                particleSystem.geometry.attributes.position.needsUpdate=true;
+                particleSystem.rotation.y += 0.001;
+            }
+
+            // Position speech bubble in 3D
+            positionBubble();
+
+            controls.update();
+            composer.render();
+        }
+    </script>
+</body>
+</html>
